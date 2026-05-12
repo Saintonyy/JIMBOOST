@@ -1,0 +1,101 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Default deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Global Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // --- User Rules ---
+    match /users/{userId} {
+      function isValidUser(data) {
+        return data.keys().hasAll(['uid', 'email', 'balance', 'createdAt']) &&
+               data.keys().size() >= 4 &&
+               data.uid == request.auth.uid &&
+               data.email is string &&
+               data.balance is number &&
+               data.balance >= 0 &&
+               data.createdAt == (resource == null ? request.time : resource.data.createdAt);
+      }
+
+      allow get: if isOwner(userId);
+      allow create: if isVerified() && isValidId(userId) && isValidUser(incoming());
+      allow update: if isOwner(userId) && isValidUser(incoming()) && (
+        // Only allow updating currentRank or balance (simulated via boost payments)
+        incoming().diff(existing()).affectedKeys().hasOnly(['currentRank', 'balance', 'updatedAt'])
+      );
+    }
+
+    // --- Order Rules ---
+    match /orders/{orderId} {
+      function isValidOrder(data) {
+        return data.keys().hasAll(['userId', 'serviceType', 'fromRank', 'toRank', 'status', 'price', 'createdAt']) &&
+               data.userId is string &&
+               data.userId == request.auth.uid &&
+               data.price is number && data.price > 0 &&
+               data.status in ['pending', 'in-progress', 'completed', 'cancelled'] &&
+               data.createdAt == (resource == null ? request.time : resource.data.createdAt);
+      }
+
+      // Users can only see their own orders. Boosters (if we had a flag) could see all, but for now just owner.
+      allow get: if isSignedIn() && (existing().userId == request.auth.uid || existing().boosterId == request.auth.uid);
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || resource.data.boosterId == request.auth.uid);
+      
+      allow create: if isVerified() && isValidId(orderId) && isValidOrder(incoming());
+      
+      allow update: if isSignedIn() && (
+        (isOwner(existing().userId) && incoming().userId == existing().userId && 
+         incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) && 
+         incoming().status == 'cancelled' && existing().status == 'pending') ||
+        (existing().boosterId == request.auth.uid && 
+         incoming().diff(existing()).affectedKeys().hasOnly(['status', 'progress', 'updatedAt']))
+      );
+    }
+
+    // --- Booster Rules ---
+    match /boosters/{boosterId} {
+      allow read: if isSignedIn();
+      
+      // Only admins can create/update boosters in this draft (or we'd use a server function)
+      // For now, let's allow read for all signed in users
+      
+      match /reviews/{reviewId} {
+        function isValidReview(data) {
+          return data.keys().hasAll(['userId', 'rating', 'comment', 'createdAt']) &&
+                 data.userId == request.auth.uid &&
+                 data.rating is number && data.rating >= 1 && data.rating <= 5 &&
+                 data.comment is string && data.comment.size() <= 1000 &&
+                 data.createdAt == request.time;
+        }
+
+        allow read: if isSignedIn();
+        allow create: if isVerified() && isValidId(reviewId) && isValidReview(incoming());
+      }
+    }
+  }
+}

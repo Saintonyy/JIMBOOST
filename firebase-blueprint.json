@@ -1,0 +1,83 @@
+{
+  "entities": {
+    "User": {
+      "title": "User Profile",
+      "description": "Represents a user in the system.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "Unique identifier for the user" },
+        "email": { "type": "string", "description": "User email address" },
+        "displayName": { "type": "string", "description": "User display name" },
+        "balance": { "type": "number", "description": "Current wallet balance" },
+        "currentRank": { "type": "string", "description": "Current rank in the game" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "balance"]
+    },
+    "Order": {
+      "title": "Boost Order",
+      "description": "A rank boosting mission.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "boosterId": { "type": "string" },
+        "serviceType": { "type": "string" },
+        "fromRank": { "type": "string" },
+        "toRank": { "type": "string" },
+        "status": { "type": "string", "enum": ["pending", "in-progress", "completed", "cancelled"] },
+        "price": { "type": "number" },
+        "progress": { "type": "number" },
+        "eta": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "serviceType", "fromRank", "toRank", "status", "price"]
+    },
+    "Booster": {
+      "title": "Booster Operative",
+      "description": "A professional player performing boosts.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "name": { "type": "string" },
+        "rank": { "type": "string" },
+        "winRate": { "type": "string" },
+        "ordersCount": { "type": "number" },
+        "rating": { "type": "number" },
+        "bio": { "type": "string" },
+        "specialties": { "type": "array", "items": { "type": "string" } },
+        "kda": { "type": "string" },
+        "avgEta": { "type": "string" }
+      },
+      "required": ["uid", "name", "rank"]
+    }
+  },
+  "firestore": {
+    "users/{userId}": {
+      "schema": "User",
+      "description": "User profiles"
+    },
+    "orders/{orderId}": {
+      "schema": "Order",
+      "description": "Boost orders"
+    },
+    "boosters/{boosterId}": {
+      "schema": "Booster",
+      "description": "Booster profiles"
+    },
+    "boosters/{boosterId}/reviews/{reviewId}": {
+      "schema": {
+        "type": "object",
+        "properties": {
+          "userId": { "type": "string" },
+          "userName": { "type": "string" },
+          "rating": { "type": "number" },
+          "comment": { "type": "string" },
+          "createdAt": { "type": "string", "format": "date-time" }
+        },
+        "required": ["userId", "rating", "comment"]
+      },
+      "description": "Booster reviews"
+    }
+  }
+}
